@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../providers/cooldown_provider.dart';
+import 'package:sanctum/core/providers/cooldown_provider.dart';
 
 /// Cooldown overlay screen that blocks access during cooldown period.
 class CooldownScreen extends ConsumerStatefulWidget {

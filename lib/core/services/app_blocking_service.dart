@@ -307,6 +307,15 @@ class IOSAppBlockingService implements AppBlockingService {
     return requestAccessibilityPermission();
   }
 
+  /// Open the native iOS FamilyActivityPicker.
+  Future<void> openAppPicker() async {
+    try {
+      await _channel.invokeMethod('selectApps');
+    } on PlatformException {
+      // Handle
+    }
+  }
+
   @override
   Future<bool> hasAccessibilityPermission() async {
     try {
@@ -340,7 +349,10 @@ class IOSAppBlockingService implements AppBlockingService {
   Future<List<AppInfo>> getInstalledApps() async => [];
 
   @override
-  Future<void> blockApp(String packageName) async {}
+  Future<void> blockApp(String packageName) async {
+    // Individual app blocking is handled via selection on iOS.
+    // For specific integration, we could pass tokens if we had them.
+  }
 
   @override
   Future<void> unblockApp(String packageName) async {}
@@ -352,19 +364,50 @@ class IOSAppBlockingService implements AppBlockingService {
   Future<bool> isAppBlocked(String packageName) async => false;
 
   @override
-  Future<void> blockAllExcept(List<String> allowedPackages) async {}
+  Future<void> blockAllExcept(List<String> allowedPackages) async {
+    try {
+      await _channel.invokeMethod('blockAllApps');
+    } on PlatformException {
+      // Handle
+    }
+  }
 
   @override
-  Future<void> unblockAll() async {}
+  Future<void> unblockAll() async {
+    try {
+      await _channel.invokeMethod('unblockAll');
+    } on PlatformException {
+      // Handle
+    }
+  }
 
   @override
-  Future<void> startMonitoring() async {}
+  Future<void> startMonitoring() async {
+    try {
+      await _channel.invokeMethod('setAppLimit', {'enabled': true});
+    } on PlatformException {
+      // Handle
+    }
+  }
 
   @override
-  Future<void> stopMonitoring() async {}
+  Future<void> stopMonitoring() async {
+    try {
+      await _channel.invokeMethod('setAppLimit', {'enabled': false});
+    } on PlatformException {
+      // Handle
+    }
+  }
 
   @override
-  Future<bool> isMonitoring() async => false;
+  Future<bool> isMonitoring() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('isMonitoring');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   @override
   Future<List<UsageStatInfo>> getUsageStats({int days = 1}) async => [];

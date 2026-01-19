@@ -2,8 +2,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/services/hive_service.dart';
-import '../models/cooldown.dart';
+import 'package:sanctum/core/services/hive_service.dart';
+import 'package:sanctum/core/models/cooldown.dart';
 
 /// State for the cooldown system.
 class CooldownState {

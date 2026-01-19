@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../cooldown/models/cooldown.dart';
-import '../../cooldown/providers/cooldown_provider.dart';
-import '../../blocking/providers/app_blocking_provider.dart';
+import 'package:sanctum/core/models/cooldown.dart';
+import 'package:sanctum/core/providers/cooldown_provider.dart';
+import 'package:sanctum/core/providers/app_blocking_provider.dart';
 
 /// State for focus mode.
 enum FocusSessionType { bible, prayer }

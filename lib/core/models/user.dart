@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:sanctum/core/models/user_settings.dart';
 
 part 'user.g.dart';
 
@@ -9,10 +10,13 @@ class User {
   final bool isGuest;
   final DateTime createdAt;
 
+  final UserSettings settings;
+
   const User({
     required this.id,
     required this.isGuest,
     required this.createdAt,
+    required this.settings,
   });
 
   /// Create a new guest user.
@@ -21,6 +25,7 @@ class User {
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       isGuest: true,
       createdAt: DateTime.now(),
+      settings: UserSettings.defaults(),
     );
   }
 
@@ -31,11 +36,13 @@ class User {
     String? id,
     bool? isGuest,
     DateTime? createdAt,
+    UserSettings? settings,
   }) {
     return User(
       id: id ?? this.id,
       isGuest: isGuest ?? this.isGuest,
       createdAt: createdAt ?? this.createdAt,
+      settings: settings ?? this.settings,
     );
   }
 }

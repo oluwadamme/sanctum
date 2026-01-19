@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/home/screens/home_screen.dart';
-import '../../features/bible/screens/bible_screen.dart';
-import '../../features/bible/screens/reading_session_screen.dart';
-import '../../features/prayer/screens/prayer_session_screen.dart';
-import '../../features/settings/screens/settings_screen.dart';
-import '../../features/settings/screens/permissions_screen.dart';
-import '../../features/cooldown/screens/cooldown_screen.dart';
+import '../../features/home/ui/home_screen.dart';
+import '../../features/bible/ui/bible_screen.dart';
+import '../../features/bible/ui/reading_session_screen.dart';
+import '../../features/prayer/ui/prayer_session_screen.dart';
+import '../../features/settings/ui/settings_screen.dart';
+import '../../features/settings/ui/permissions_screen.dart';
+import '../../features/cooldown/ui/cooldown_screen.dart';
 
 /// App router configuration using GoRouter.
 class AppRouter {

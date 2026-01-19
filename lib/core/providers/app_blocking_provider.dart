@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../services/app_blocking_service.dart';
+import 'package:sanctum/core/services/app_blocking_service.dart';
 
 /// State for app blocking.
 class AppBlockingState {

@@ -3,8 +3,8 @@ import UIKit
 import FamilyControls
 import DeviceActivity
 import ManagedSettings
+import SwiftUI
 
-@main
 @objc class AppDelegate: FlutterAppDelegate {
   override func application(
     _ application: UIApplication,
@@ -37,10 +37,49 @@ import ManagedSettings
         } else {
             result(false)
         }
+      case "selectApps":
+        if #available(iOS 15.0, *) {
+            let controller = self.window?.rootViewController as! FlutterViewController
+            let picker = AppPickerView()
+            let hostingController = UIHostingController(rootView: picker)
+            controller.present(hostingController, animated: true, completion: nil)
+            result(true)
+        } else {
+            result(false)
+        }
       case "setAppLimit":
-        // This requires ManagedSettings and a DeviceActivityMonitor extension
-        // Here we just acknowledge the request
-        result(true)
+        if #available(iOS 15.0, *) {
+            // Toggles shields on/off based on the current selection in ScreenTimeManager
+            let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool ?? true
+            if enabled {
+                ScreenTimeManager.shared.applyShields()
+            } else {
+                ScreenTimeManager.shared.clearShields()
+            }
+            result(true)
+        } else {
+            result(false)
+        }
+      case "blockAllApps":
+        if #available(iOS 15.0, *) {
+            ScreenTimeManager.shared.applyShields()
+            result(true)
+        } else {
+            result(false)
+        }
+      case "unblockAll":
+        if #available(iOS 15.0, *) {
+            ScreenTimeManager.shared.clearShields()
+            result(true)
+        } else {
+            result(false)
+        }
+      case "isMonitoring":
+        if #available(iOS 15.0, *) {
+            result(ScreenTimeManager.shared.isShieldingActive())
+        } else {
+            result(false)
+        }
       default:
         result(FlutterMethodNotImplemented)
       }

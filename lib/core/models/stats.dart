@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:sanctum/core/models/usage_log.dart';
 
 part 'stats.g.dart';
 
@@ -12,23 +13,27 @@ class Stats {
   final int totalSessionsCompleted;
   final DateTime? lastSessionDate;
 
+  final UsageLog todayStats;
+
   const Stats({
     required this.currentStreak,
     required this.longestStreak,
     required this.totalBibleMinutes,
     required this.totalPrayerMinutes,
     required this.totalSessionsCompleted,
+    required this.todayStats,
     this.lastSessionDate,
   });
 
   /// Default empty stats.
   factory Stats.empty() {
-    return const Stats(
+    return Stats(
       currentStreak: 0,
       longestStreak: 0,
       totalBibleMinutes: 0,
       totalPrayerMinutes: 0,
       totalSessionsCompleted: 0,
+      todayStats: UsageLog(date: DateTime.now()),
     );
   }
 
@@ -41,6 +46,7 @@ class Stats {
     int? totalBibleMinutes,
     int? totalPrayerMinutes,
     int? totalSessionsCompleted,
+    UsageLog? todayStats,
     DateTime? lastSessionDate,
   }) {
     return Stats(
@@ -50,6 +56,7 @@ class Stats {
       totalPrayerMinutes: totalPrayerMinutes ?? this.totalPrayerMinutes,
       totalSessionsCompleted:
           totalSessionsCompleted ?? this.totalSessionsCompleted,
+      todayStats: todayStats ?? this.todayStats,
       lastSessionDate: lastSessionDate ?? this.lastSessionDate,
     );
   }
@@ -76,6 +83,11 @@ class Stats {
     }
     // If same day, streak stays the same
 
+    final newTodayStats = todayStats.copyWith(
+      bibleMinutes: isBible ? todayStats.bibleMinutes + minutes : todayStats.bibleMinutes,
+      prayerMinutes: !isBible ? todayStats.prayerMinutes + minutes : todayStats.prayerMinutes,
+    );
+
     return Stats(
       currentStreak: newStreak,
       longestStreak: newStreak > longestStreak ? newStreak : longestStreak,
@@ -84,6 +96,7 @@ class Stats {
       totalPrayerMinutes:
           isBible ? totalPrayerMinutes : totalPrayerMinutes + minutes,
       totalSessionsCompleted: totalSessionsCompleted + 1,
+      todayStats: newTodayStats,
       lastSessionDate: now,
     );
   }

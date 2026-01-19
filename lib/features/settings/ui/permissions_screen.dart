@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../blocking/providers/app_blocking_provider.dart';
+import 'package:sanctum/core/providers/app_blocking_provider.dart';
 
 /// Screen to guide users through enabling required permissions.
 class PermissionsScreen extends ConsumerStatefulWidget {
