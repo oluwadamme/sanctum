@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Sanctum monitors app usage to help you maintain focus and discipline. This service detects when restricted apps are opened during focus mode.</string>
+</resources>

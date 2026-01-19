@@ -5,29 +5,35 @@ import '../services/app_blocking_service.dart';
 
 /// State for app blocking.
 class AppBlockingState {
-  final bool hasPermission;
+  final bool hasUsageStatsPermission;
+  final bool hasAccessibilityPermission;
   final bool isMonitoring;
   final List<String> blockedApps;
   final List<AppInfo> installedApps;
   final bool isLoading;
 
   const AppBlockingState({
-    this.hasPermission = false,
+    this.hasUsageStatsPermission = false,
+    this.hasAccessibilityPermission = false,
     this.isMonitoring = false,
     this.blockedApps = const [],
     this.installedApps = const [],
     this.isLoading = false,
   });
 
+  bool get hasAllPermissions => hasUsageStatsPermission && hasAccessibilityPermission;
+
   AppBlockingState copyWith({
-    bool? hasPermission,
+    bool? hasUsageStatsPermission,
+    bool? hasAccessibilityPermission,
     bool? isMonitoring,
     List<String>? blockedApps,
     List<AppInfo>? installedApps,
     bool? isLoading,
   }) {
     return AppBlockingState(
-      hasPermission: hasPermission ?? this.hasPermission,
+      hasUsageStatsPermission: hasUsageStatsPermission ?? this.hasUsageStatsPermission,
+      hasAccessibilityPermission: hasAccessibilityPermission ?? this.hasAccessibilityPermission,
       isMonitoring: isMonitoring ?? this.isMonitoring,
       blockedApps: blockedApps ?? this.blockedApps,
       installedApps: installedApps ?? this.installedApps,
@@ -47,24 +53,40 @@ class AppBlockingNotifier extends StateNotifier<AppBlockingState> {
   Future<void> _initialize() async {
     state = state.copyWith(isLoading: true);
 
-    final hasPermission = await _service.hasPermission();
+    final hasUsageStats = await _service.hasPermission();
+    final hasAccessibility = await _service.hasAccessibilityPermission();
     final blockedApps = await _service.getBlockedApps();
     final installedApps = await _service.getInstalledApps();
+    final isMonitoring = await _service.isMonitoring();
 
     state = state.copyWith(
-      hasPermission: hasPermission,
+      hasUsageStatsPermission: hasUsageStats,
+      hasAccessibilityPermission: hasAccessibility,
       blockedApps: blockedApps,
       installedApps: installedApps,
-      isMonitoring: _service.isMonitoring,
+      isMonitoring: isMonitoring,
       isLoading: false,
     );
   }
 
-  /// Request permission from the user.
-  Future<bool> requestPermission() async {
-    final granted = await _service.requestPermission();
-    state = state.copyWith(hasPermission: granted);
-    return granted;
+  /// Refresh permission status.
+  Future<void> refreshPermissions() async {
+    final hasUsageStats = await _service.hasPermission();
+    final hasAccessibility = await _service.hasAccessibilityPermission();
+    state = state.copyWith(hasUsageStatsPermission: hasUsageStats, hasAccessibilityPermission: hasAccessibility);
+  }
+
+  /// Request usage stats permission.
+  Future<bool> requestUsageStatsPermission() async {
+    await _service.requestPermission();
+    // User needs to manually enable, so we just return true to indicate request was made
+    return true;
+  }
+
+  /// Request accessibility permission.
+  Future<bool> requestAccessibilityPermission() async {
+    await _service.requestAccessibilityPermission();
+    return true;
   }
 
   /// Block a specific app.
@@ -86,9 +108,10 @@ class AppBlockingNotifier extends StateNotifier<AppBlockingState> {
   /// Block all non-essential apps.
   Future<void> blockAllApps() async {
     const allowedApps = [
-      'com.sanctum', // Our app
+      'com.example.sanctum', // Our app
       'com.android.dialer', // Phone
-      'com.apple.mobilephone',
+      'com.google.android.dialer',
+      'com.samsung.android.dialer',
       'com.android.emergency', // Emergency
     ];
     await _service.blockAllExcept(allowedApps);

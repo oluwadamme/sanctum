@@ -8,6 +8,12 @@ abstract class AppBlockingService {
   /// Request required permissions from the user.
   Future<bool> requestPermission();
 
+  /// Check if accessibility service is enabled.
+  Future<bool> hasAccessibilityPermission();
+
+  /// Request accessibility service permission.
+  Future<bool> requestAccessibilityPermission();
+
   /// Get list of installed apps.
   Future<List<AppInfo>> getInstalledApps();
 
@@ -36,7 +42,10 @@ abstract class AppBlockingService {
   Future<void> stopMonitoring();
 
   /// Check if currently monitoring.
-  bool get isMonitoring;
+  Future<bool> isMonitoring();
+
+  /// Get usage statistics for the past N days.
+  Future<List<UsageStatInfo>> getUsageStats({int days = 1});
 }
 
 /// Information about an installed app.
@@ -63,10 +72,40 @@ class AppInfo {
   }
 }
 
-/// Android implementation using UsageStatsManager.
+/// Usage statistics for an app.
+class UsageStatInfo {
+  final String packageName;
+  final int totalTimeInForegroundMs;
+  final int lastTimeUsedMs;
+
+  const UsageStatInfo({required this.packageName, required this.totalTimeInForegroundMs, required this.lastTimeUsedMs});
+
+  factory UsageStatInfo.fromMap(Map<String, dynamic> map) {
+    return UsageStatInfo(
+      packageName: map['packageName'] as String,
+      totalTimeInForegroundMs: map['totalTimeInForeground'] as int,
+      lastTimeUsedMs: map['lastTimeUsed'] as int,
+    );
+  }
+
+  Duration get totalTimeInForeground => Duration(milliseconds: totalTimeInForegroundMs);
+
+  DateTime get lastTimeUsed => DateTime.fromMillisecondsSinceEpoch(lastTimeUsedMs);
+}
+
+/// Android implementation using UsageStatsManager and AccessibilityService.
 class AndroidAppBlockingService implements AppBlockingService {
   static const _channel = MethodChannel('com.sanctum/app_blocking');
-  bool _isMonitoring = false;
+
+  /// Set up listener for blocked app detection events.
+  static void setBlockedAppCallback(void Function(String packageName) callback) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onBlockedAppDetected') {
+        final packageName = call.arguments as String;
+        callback(packageName);
+      }
+    });
+  }
 
   @override
   Future<bool> hasPermission() async {
@@ -81,8 +120,28 @@ class AndroidAppBlockingService implements AppBlockingService {
   @override
   Future<bool> requestPermission() async {
     try {
-      final result = await _channel.invokeMethod<bool>('requestUsageStatsPermission');
+      await _channel.invokeMethod<bool>('requestUsageStatsPermission');
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> hasAccessibilityPermission() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('hasAccessibilityPermission');
       return result ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestAccessibilityPermission() async {
+    try {
+      await _channel.invokeMethod<bool>('requestAccessibilityPermission');
+      return true;
     } on PlatformException {
       return false;
     }
@@ -94,7 +153,7 @@ class AndroidAppBlockingService implements AppBlockingService {
       final result = await _channel.invokeMethod<List>('getInstalledApps');
       if (result == null) return [];
       return result
-          .map((e) => AppInfo.fromMap(Map<String, dynamic>.from(e)))
+          .map((e) => AppInfo.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList();
     } on PlatformException {
       return [];
@@ -159,9 +218,8 @@ class AndroidAppBlockingService implements AppBlockingService {
   Future<void> startMonitoring() async {
     try {
       await _channel.invokeMethod('startMonitoring');
-      _isMonitoring = true;
     } on PlatformException {
-      _isMonitoring = false;
+      // Handle platform exception
     }
   }
 
@@ -169,26 +227,15 @@ class AndroidAppBlockingService implements AppBlockingService {
   Future<void> stopMonitoring() async {
     try {
       await _channel.invokeMethod('stopMonitoring');
-      _isMonitoring = false;
     } on PlatformException {
       // Handle platform exception
     }
   }
 
   @override
-  bool get isMonitoring => _isMonitoring;
-}
-
-/// iOS implementation (limited functionality due to platform restrictions).
-class IOSAppBlockingService implements AppBlockingService {
-  static const _channel = MethodChannel('com.sanctum/app_blocking');
-  bool _isMonitoring = false;
-
-  @override
-  Future<bool> hasPermission() async {
-    // iOS requires Screen Time / Family Controls entitlements
+  Future<bool> isMonitoring() async {
     try {
-      final result = await _channel.invokeMethod<bool>('hasScreenTimePermission');
+      final result = await _channel.invokeMethod<bool>('isMonitoring');
       return result ?? false;
     } on PlatformException {
       return false;
@@ -196,92 +243,63 @@ class IOSAppBlockingService implements AppBlockingService {
   }
 
   @override
-  Future<bool> requestPermission() async {
+  Future<List<UsageStatInfo>> getUsageStats({int days = 1}) async {
     try {
-      final result = await _channel.invokeMethod<bool>('requestScreenTimePermission');
-      return result ?? false;
-    } on PlatformException {
-      return false;
-    }
-  }
-
-  @override
-  Future<List<AppInfo>> getInstalledApps() async {
-    // iOS doesn't allow listing installed apps
-    return [];
-  }
-
-  @override
-  Future<void> blockApp(String packageName) async {
-    // iOS uses Screen Time API - requires entitlements
-    try {
-      await _channel.invokeMethod('setAppLimit', {
-        'bundleId': packageName,
-        'limitMinutes': 0, // Block immediately
-      });
-    } on PlatformException {
-      // Handle platform exception
-    }
-  }
-
-  @override
-  Future<void> unblockApp(String packageName) async {
-    try {
-      await _channel.invokeMethod('removeAppLimit', {'bundleId': packageName});
-    } on PlatformException {
-      // Handle platform exception
-    }
-  }
-
-  @override
-  Future<List<String>> getBlockedApps() async {
-    try {
-      final result = await _channel.invokeMethod<List>('getBlockedApps');
-      return result?.cast<String>() ?? [];
+      final result = await _channel.invokeMethod<List>('getUsageStats', {'days': days});
+      if (result == null) return [];
+      return result.map((e) => UsageStatInfo.fromMap(Map<String, dynamic>.from(e as Map))).toList();
     } on PlatformException {
       return [];
     }
   }
+}
+
+/// iOS implementation (limited functionality due to platform restrictions).
+class IOSAppBlockingService implements AppBlockingService {
+  // iOS has limited functionality - Screen Time API requires special entitlements
 
   @override
-  Future<bool> isAppBlocked(String packageName) async {
-    final blocked = await getBlockedApps();
-    return blocked.contains(packageName);
-  }
+  Future<bool> hasPermission() async => false;
 
   @override
-  Future<void> blockAllExcept(List<String> allowedPackages) async {
-    // iOS Screen Time API - set downtime
-    try {
-      await _channel.invokeMethod('setDowntime', {
-        'enabled': true,
-        'allowedApps': allowedPackages,
-      });
-    } on PlatformException {
-      // Handle platform exception
-    }
-  }
+  Future<bool> requestPermission() async => false;
 
   @override
-  Future<void> unblockAll() async {
-    try {
-      await _channel.invokeMethod('setDowntime', {'enabled': false});
-    } on PlatformException {
-      // Handle platform exception
-    }
-  }
+  Future<bool> hasAccessibilityPermission() async => false;
 
   @override
-  Future<void> startMonitoring() async {
-    _isMonitoring = true;
-    // iOS monitoring handled by DeviceActivity framework
-  }
+  Future<bool> requestAccessibilityPermission() async => false;
 
   @override
-  Future<void> stopMonitoring() async {
-    _isMonitoring = false;
-  }
+  Future<List<AppInfo>> getInstalledApps() async => [];
 
   @override
-  bool get isMonitoring => _isMonitoring;
+  Future<void> blockApp(String packageName) async {}
+
+  @override
+  Future<void> unblockApp(String packageName) async {}
+
+  @override
+  Future<List<String>> getBlockedApps() async => [];
+
+  @override
+  Future<bool> isAppBlocked(String packageName) async => false;
+
+  @override
+  Future<void> blockAllExcept(List<String> allowedPackages) async {}
+
+  @override
+  Future<void> unblockAll() async {}
+
+  @override
+  Future<void> startMonitoring() async {}
+
+  @override
+  Future<void> stopMonitoring() async {}
+
+  @override
+  Future<bool> isMonitoring() async => false;
+
+  @override
+  Future<List<UsageStatInfo>> getUsageStats({int days = 1}) async => [];
 }

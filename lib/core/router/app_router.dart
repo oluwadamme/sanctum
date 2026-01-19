@@ -6,6 +6,7 @@ import '../../features/bible/screens/bible_screen.dart';
 import '../../features/bible/screens/reading_session_screen.dart';
 import '../../features/prayer/screens/prayer_session_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
+import '../../features/settings/screens/permissions_screen.dart';
 import '../../features/cooldown/screens/cooldown_screen.dart';
 
 /// App router configuration using GoRouter.
@@ -45,6 +46,7 @@ class AppRouter {
         name: 'settings',
         builder: (context, state) => const SettingsScreen(),
       ),
+      GoRoute(path: '/permissions', name: 'permissions', builder: (context, state) => const PermissionsScreen()),
       GoRoute(path: '/cooldown', name: 'cooldown', builder: (context, state) => const CooldownScreen()),
     ],
   );
