@@ -7,6 +7,7 @@ import '../services/app_blocking_service.dart';
 class AppBlockingState {
   final bool hasUsageStatsPermission;
   final bool hasAccessibilityPermission;
+  final bool hasNotificationPolicyPermission;
   final bool isMonitoring;
   final List<String> blockedApps;
   final List<AppInfo> installedApps;
@@ -15,17 +16,20 @@ class AppBlockingState {
   const AppBlockingState({
     this.hasUsageStatsPermission = false,
     this.hasAccessibilityPermission = false,
+    this.hasNotificationPolicyPermission = false,
     this.isMonitoring = false,
     this.blockedApps = const [],
     this.installedApps = const [],
     this.isLoading = false,
   });
 
-  bool get hasAllPermissions => hasUsageStatsPermission && hasAccessibilityPermission;
+  bool get hasAllPermissions =>
+      hasUsageStatsPermission && hasAccessibilityPermission && hasNotificationPolicyPermission;
 
   AppBlockingState copyWith({
     bool? hasUsageStatsPermission,
     bool? hasAccessibilityPermission,
+    bool? hasNotificationPolicyPermission,
     bool? isMonitoring,
     List<String>? blockedApps,
     List<AppInfo>? installedApps,
@@ -34,6 +38,7 @@ class AppBlockingState {
     return AppBlockingState(
       hasUsageStatsPermission: hasUsageStatsPermission ?? this.hasUsageStatsPermission,
       hasAccessibilityPermission: hasAccessibilityPermission ?? this.hasAccessibilityPermission,
+      hasNotificationPolicyPermission: hasNotificationPolicyPermission ?? this.hasNotificationPolicyPermission,
       isMonitoring: isMonitoring ?? this.isMonitoring,
       blockedApps: blockedApps ?? this.blockedApps,
       installedApps: installedApps ?? this.installedApps,
@@ -55,6 +60,7 @@ class AppBlockingNotifier extends StateNotifier<AppBlockingState> {
 
     final hasUsageStats = await _service.hasPermission();
     final hasAccessibility = await _service.hasAccessibilityPermission();
+    final hasNotificationPolicy = await _service.hasNotificationPolicyPermission();
     final blockedApps = await _service.getBlockedApps();
     final installedApps = await _service.getInstalledApps();
     final isMonitoring = await _service.isMonitoring();
@@ -62,6 +68,7 @@ class AppBlockingNotifier extends StateNotifier<AppBlockingState> {
     state = state.copyWith(
       hasUsageStatsPermission: hasUsageStats,
       hasAccessibilityPermission: hasAccessibility,
+      hasNotificationPolicyPermission: hasNotificationPolicy,
       blockedApps: blockedApps,
       installedApps: installedApps,
       isMonitoring: isMonitoring,
@@ -73,7 +80,12 @@ class AppBlockingNotifier extends StateNotifier<AppBlockingState> {
   Future<void> refreshPermissions() async {
     final hasUsageStats = await _service.hasPermission();
     final hasAccessibility = await _service.hasAccessibilityPermission();
-    state = state.copyWith(hasUsageStatsPermission: hasUsageStats, hasAccessibilityPermission: hasAccessibility);
+    final hasNotificationPolicy = await _service.hasNotificationPolicyPermission();
+    state = state.copyWith(
+      hasUsageStatsPermission: hasUsageStats,
+      hasAccessibilityPermission: hasAccessibility,
+      hasNotificationPolicyPermission: hasNotificationPolicy,
+    );
   }
 
   /// Request usage stats permission.
@@ -87,6 +99,17 @@ class AppBlockingNotifier extends StateNotifier<AppBlockingState> {
   Future<bool> requestAccessibilityPermission() async {
     await _service.requestAccessibilityPermission();
     return true;
+  }
+
+  /// Request notification policy permission.
+  Future<bool> requestNotificationPolicyPermission() async {
+    await _service.requestNotificationPolicyPermission();
+    return true;
+  }
+
+  /// Enable/disable DND.
+  Future<void> setDoNotDisturb(bool enabled) async {
+    await _service.setDoNotDisturb(enabled);
   }
 
   /// Block a specific app.

@@ -37,19 +37,43 @@ class SanctumAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!isMonitoring || event == null) return
         
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val packageName = event.packageName?.toString() ?: return
+        val eventType = event.eventType
+        val packageName = event.packageName?.toString() ?: return
+
+        // Skip our own app
+        if (packageName == applicationContext.packageName) return
+
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || 
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             
-            // Skip our own app
-            if (packageName == applicationContext.packageName) return
-            
-            // Check if this app is blocked
+            // 1. Block known blocked apps
             if (blockedPackages.contains(packageName)) {
                 Log.d(TAG, "Blocked app detected: $packageName")
                 onBlockedAppDetected?.invoke(packageName)
-                
-                // Bring Sanctum back to foreground
                 bringAppToForeground()
+                return
+            }
+
+            // 2. Block Recent Apps / Notification Shade (System UI)
+            if (packageName == "com.android.systemui") {
+                // We can't easily distinguish between notification shade and recent apps here
+                // without looking at the window content, but if we are in strict focus mode,
+                // we might want to just force back if they try to switch out.
+                // However, some system dialogs are also in systemui.
+                // A better approach is to check if the user is trying to leave Sanctum.
+                // For now, let's just log and consider if we should force back.
+                // bringAppToForeground() 
+            }
+
+            // 3. Anti-Bypass: Block access to Accessibility Settings if focus is active
+            if (packageName == "com.android.settings") {
+                val className = event.className?.toString() ?: ""
+                if (className.contains("Accessibility", ignoreCase = true)) {
+                    Log.d(TAG, "Anti-bypass: User trying to access Accessibility Settings")
+                    // Perform GLOBAL_ACTION_HOME or GLOBAL_ACTION_BACK to prevent access
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    bringAppToForeground()
+                }
             }
         }
     }

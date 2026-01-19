@@ -91,6 +91,18 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen>
                       .requestAccessibilityPermission();
                 },
               ),
+              const SizedBox(height: 16),
+
+              // DND Permission
+              _PermissionTile(
+                icon: Icons.do_not_disturb_on,
+                title: 'Do Not Disturb',
+                description: 'Silence notifications during sessions',
+                isGranted: blockingState.hasNotificationPolicyPermission,
+                onRequest: () {
+                  ref.read(appBlockingProvider.notifier).requestNotificationPolicyPermission();
+                },
+              ),
               const Spacer(),
 
               // Status indicator

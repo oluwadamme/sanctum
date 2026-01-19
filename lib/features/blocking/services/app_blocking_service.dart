@@ -44,6 +44,15 @@ abstract class AppBlockingService {
   /// Check if currently monitoring.
   Future<bool> isMonitoring();
 
+  /// Check if notification policy permission is granted (DND).
+  Future<bool> hasNotificationPolicyPermission();
+
+  /// Request notification policy permission.
+  Future<bool> requestNotificationPolicyPermission();
+
+  /// Enable or disable Do Not Disturb mode.
+  Future<void> setDoNotDisturb(bool enabled);
+
   /// Get usage statistics for the past N days.
   Future<List<UsageStatInfo>> getUsageStats({int days = 1});
 }
@@ -243,6 +252,35 @@ class AndroidAppBlockingService implements AppBlockingService {
   }
 
   @override
+  Future<bool> hasNotificationPolicyPermission() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('hasNotificationPolicyPermission');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestNotificationPolicyPermission() async {
+    try {
+      await _channel.invokeMethod('requestNotificationPolicyPermission');
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> setDoNotDisturb(bool enabled) async {
+    try {
+      await _channel.invokeMethod('setDoNotDisturb', {'enabled': enabled});
+    } on PlatformException {
+      // Handle
+    }
+  }
+
+  @override
   Future<List<UsageStatInfo>> getUsageStats({int days = 1}) async {
     try {
       final result = await _channel.invokeMethod<List>('getUsageStats', {'days': days});
@@ -256,19 +294,47 @@ class AndroidAppBlockingService implements AppBlockingService {
 
 /// iOS implementation (limited functionality due to platform restrictions).
 class IOSAppBlockingService implements AppBlockingService {
-  // iOS has limited functionality - Screen Time API requires special entitlements
+  static const _channel = MethodChannel('com.sanctum/app_blocking');
 
   @override
-  Future<bool> hasPermission() async => false;
+  Future<bool> hasPermission() async {
+    // On iOS, 'hasPermission' typically refers to Screen Time authorization
+    return hasAccessibilityPermission();
+  }
 
   @override
-  Future<bool> requestPermission() async => false;
+  Future<bool> requestPermission() async {
+    return requestAccessibilityPermission();
+  }
 
   @override
-  Future<bool> hasAccessibilityPermission() async => false;
+  Future<bool> hasAccessibilityPermission() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('hasScreenTimePermission');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   @override
-  Future<bool> requestAccessibilityPermission() async => false;
+  Future<bool> requestAccessibilityPermission() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('requestScreenTimePermission');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> hasNotificationPolicyPermission() async => true;
+
+  @override
+  Future<bool> requestNotificationPolicyPermission() async => true;
+
+  @override
+  Future<void> setDoNotDisturb(bool enabled) async {}
 
   @override
   Future<List<AppInfo>> getInstalledApps() async => [];

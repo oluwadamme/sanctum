@@ -97,6 +97,20 @@ class MainActivity : FlutterActivity() {
                     result.success(SanctumAccessibilityService.isMonitoring)
                 }
 
+                // DND / Notification Control
+                "hasNotificationPolicyPermission" -> {
+                    result.success(hasNotificationPolicyPermission())
+                }
+                "requestNotificationPolicyPermission" -> {
+                    requestNotificationPolicyPermission()
+                    result.success(true)
+                }
+                "setDoNotDisturb" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    setDoNotDisturb(enabled)
+                    result.success(true)
+                }
+
                 // Usage stats
                 "getUsageStats" -> {
                     val days = call.argument<Int>("days") ?: 1
@@ -159,6 +173,37 @@ class MainActivity : FlutterActivity() {
         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
+    }
+
+    private fun hasNotificationPolicyPermission(): Boolean {
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            notificationManager.isNotificationPolicyAccessGranted
+        } else {
+            true
+        }
+    }
+
+    private fun requestNotificationPolicyPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        }
+    }
+
+    private fun setDoNotDisturb(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (notificationManager.isNotificationPolicyAccessGranted) {
+                val filter = if (enabled) {
+                    android.app.NotificationManager.INTERRUPTION_FILTER_NONE
+                } else {
+                    android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+                }
+                notificationManager.setInterruptionFilter(filter)
+            }
+        }
     }
 
     private fun getInstalledApps(): List<Map<String, Any?>> {
