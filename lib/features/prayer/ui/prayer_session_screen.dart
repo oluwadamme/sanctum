@@ -1,22 +1,26 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/providers/prayer_provider.dart';
+import '../../../core/providers/user_provider.dart';
 
-/// Prayer session screen with timer and optional prompts.
-class PrayerSessionScreen extends StatefulWidget {
+/// Prayer session screen with timer, manual prompts, and journaling.
+class PrayerSessionScreen extends ConsumerStatefulWidget {
   const PrayerSessionScreen({super.key});
 
   @override
-  State<PrayerSessionScreen> createState() => _PrayerSessionScreenState();
+  ConsumerState<PrayerSessionScreen> createState() => _PrayerSessionScreenState();
 }
 
-class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
+class _PrayerSessionScreenState extends ConsumerState<PrayerSessionScreen> {
   Timer? _timer;
   int _elapsedSeconds = 0;
   final bool _isActive = true;
-  final int _targetMinutes = 10;
+  final PageController _pageController = PageController();
+  final TextEditingController _notesController = TextEditingController();
   int _currentPromptIndex = 0;
 
   static const _prayerPrompts = [
@@ -37,6 +41,8 @@ class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _pageController.dispose();
+    _notesController.dispose();
     super.dispose();
   }
 
@@ -45,12 +51,12 @@ class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
       if (_isActive) {
         setState(() {
           _elapsedSeconds++;
-          // Change prompt every 2 minutes
-          if (_elapsedSeconds % 120 == 0 &&
-              _currentPromptIndex < _prayerPrompts.length - 1) {
-            _currentPromptIndex++;
-          }
         });
+        
+        // Update minutes read in provider every minute
+        if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
+          ref.read(prayerProvider.notifier).updateMinutesPrayed(1);
+        }
       }
     });
   }
@@ -73,9 +79,12 @@ class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              context.go('/');
+            onPressed: () async {
+              await ref.read(prayerProvider.notifier).saveCurrentEntry(_elapsedSeconds);
+              if (context.mounted) {
+                Navigator.of(context).pop();
+                context.go('/');
+              }
             },
             child: const Text('Amen'),
           ),
@@ -90,14 +99,11 @@ class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
     return '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
-  double get _progress {
-    final targetSeconds = _targetMinutes * 60;
-    return (_elapsedSeconds / targetSeconds).clamp(0.0, 1.0);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasReachedGoal = _elapsedSeconds >= _targetMinutes * 60;
+    final user = ref.watch(userProvider);
+    final targetMinutes = user?.settings.dailyPrayerMinutes ?? 10;
+    final hasReachedGoal = _elapsedSeconds >= targetMinutes * 60;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -109,14 +115,9 @@ class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
               context: context,
               builder: (context) => AlertDialog(
                 title: const Text('Exit Prayer?'),
-                content: const Text(
-                  'Your progress will not be saved if you exit now.',
-                ),
+                content: const Text('Your progress will not be saved if you exit now.'),
                 actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Continue Praying'),
-                  ),
+                  TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Continue Praying')),
                   TextButton(
                     onPressed: () {
                       Navigator.of(context).pop();
@@ -129,160 +130,177 @@ class _PrayerSessionScreenState extends State<PrayerSessionScreen> {
             );
           },
         ),
-        title: const Text('Prayer'),
+        title: Column(
+          children: [
+            const Text('Prayer Session', style: TextStyle(fontSize: 14)),
+            Text(
+              '${_formatTime(_elapsedSeconds)} / ${targetMinutes}m',
+              style: const TextStyle(fontSize: 12, color: AppTheme.primary, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            onPressed: () => context.push('/prayer/history'),
+            tooltip: 'Prayer History',
+          ),
+          IconButton(
+            icon: const Icon(Icons.menu_book_outlined),
+            onPressed: () => context.push('/bible'),
+            tooltip: 'Read Bible',
+          ),
+        ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const Spacer(),
-
-              // Timer circle
-              Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.primary.withValues(alpha: 0.1),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox(
-                      width: 220,
-                      height: 220,
-                      child: CircularProgressIndicator(
-                        value: _progress,
-                        strokeWidth: 8,
-                        backgroundColor: Colors.transparent,
-                        valueColor: AlwaysStoppedAnimation(
-                          hasReachedGoal ? AppTheme.success : AppTheme.primary,
+        child: Column(
+          children: [
+            Container(
+              height: 100,
+              margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: Stack(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.02),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: PageView.builder(
+                      controller: _pageController,
+                      itemCount: _prayerPrompts.length,
+                      onPageChanged: (index) {
+                        setState(() {
+                          _currentPromptIndex = index;
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.format_quote, color: AppTheme.accent.withValues(alpha: 0.6), size: 28),
+                            Text(
+                              _prayerPrompts[index],
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                height: 1.5,
+                                fontStyle: FontStyle.italic,
+                                color: AppTheme.textPrimary.withValues(alpha: 0.8),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 8,
+                    left: 0,
+                    right: 0,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(
+                        _prayerPrompts.length,
+                        (index) => Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: index == _currentPromptIndex
+                                ? AppTheme.primary
+                                : AppTheme.secondary.withValues(alpha: 0.2),
+                          ),
                         ),
                       ),
                     ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
+                  ),
+                ],
+              ),
+            ),
+
+            // Journaling section
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                  border: Border.all(color: AppTheme.primary.withValues(alpha: 0.05)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Icon(
-                          Icons.self_improvement,
-                          size: 48,
-                          color: AppTheme.primary,
-                        ),
-                        const SizedBox(height: 12),
+                        Icon(Icons.edit_note, size: 20, color: AppTheme.primary.withValues(alpha: 0.6)),
+                        const SizedBox(width: 8),
                         Text(
-                          _formatTime(_elapsedSeconds),
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineLarge
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                          'Prayer Journal',
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: AppTheme.textHint, fontWeight: FontWeight.normal),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+                    Expanded(
+                      child: TextField(
+                        controller: _notesController,
+                        maxLines: null,
+                        expands: true,
+                        decoration: InputDecoration(
+                          hintText: 'Pour out your heart here...',
+                          hintStyle: TextStyle(color: AppTheme.textHint.withValues(alpha: 0.5), fontSize: 15),
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        style: const TextStyle(fontSize: 16, height: 1.6),
+                        onChanged: (value) => ref.read(prayerProvider.notifier).updateSessionNotes(value),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 48),
-
-              // Prayer prompt
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 500),
-                child: Container(
-                  key: ValueKey(_currentPromptIndex),
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.format_quote,
-                        color: AppTheme.accent,
-                        size: 32,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        _prayerPrompts[_currentPromptIndex],
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              height: 1.6,
-                              fontStyle: FontStyle.italic,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        child: SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: hasReachedGoal ? _onComplete : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: hasReachedGoal ? AppTheme.success : AppTheme.secondary.withValues(alpha: 0.3),
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              elevation: 0,
+            ),
+            child: Text(
+              hasReachedGoal ? 'Complete Prayer' : 'Continue Praying...',
+              style: TextStyle(
+                color: hasReachedGoal ? Colors.white : AppTheme.textSecondary,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
               ),
-              const SizedBox(height: 16),
-
-              // Prompt navigation dots
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  _prayerPrompts.length,
-                  (index) => Container(
-                    width: 8,
-                    height: 8,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: index == _currentPromptIndex
-                          ? AppTheme.primary
-                          : AppTheme.secondary.withValues(alpha: 0.3),
-                    ),
-                  ),
-                ),
-              ),
-
-              const Spacer(),
-
-              // Goal indicator
-              if (hasReachedGoal)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.success.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_circle, color: AppTheme.success),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Goal reached! You may finish when ready.',
-                        style: TextStyle(
-                          color: AppTheme.success,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 24),
-
-              // Complete button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: hasReachedGoal ? _onComplete : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        hasReachedGoal ? AppTheme.success : AppTheme.secondary,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                  ),
-                  child: Text(
-                    hasReachedGoal ? 'Complete Prayer' : 'Continue Praying...',
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

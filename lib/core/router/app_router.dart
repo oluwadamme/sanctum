@@ -5,6 +5,7 @@ import '../../features/home/ui/home_screen.dart';
 import '../../features/bible/ui/bible_screen.dart';
 import '../../features/bible/ui/reading_session_screen.dart';
 import '../../features/prayer/ui/prayer_session_screen.dart';
+import '../../features/prayer/ui/journal_history_screen.dart';
 import '../../features/settings/ui/settings_screen.dart';
 import '../../features/settings/ui/permissions_screen.dart';
 import '../../features/cooldown/ui/cooldown_screen.dart';
@@ -40,6 +41,11 @@ class AppRouter {
         path: '/prayer',
         name: 'prayer',
         builder: (context, state) => const PrayerSessionScreen(),
+      ),
+      GoRoute(
+        path: '/prayer/history',
+        name: 'prayer-history',
+        builder: (context, state) => const JournalHistoryScreen(),
       ),
       GoRoute(
         path: '/settings',

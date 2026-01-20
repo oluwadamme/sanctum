@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sanctum/core/models/bible_models.dart';
+import 'package:sanctum/core/models/user_settings.dart';
+import 'package:sanctum/core/providers/user_provider.dart';
+import 'package:sanctum/core/services/hive_service.dart';
 
 /// State for the Bible feature.
 class BibleState {
@@ -45,14 +48,22 @@ class BibleState {
 /// Notifier for managing Bible state and loading data.
 class BibleNotifier extends StateNotifier<BibleState> {
   BibleNotifier() : super(const BibleState()) {
+    _loadProgress();
     loadBible();
   }
 
+  void _loadProgress() {
+    final minutes = HiveService.load<int>('bible_minutes_today', (json) => json['value'] as int);
+    if (minutes != null) {
+      state = state.copyWith(minutesReadToday: minutes);
+    }
+  }
+
   /// Load Bible data from assets.
-  Future<void> loadBible() async {
+  Future<void> loadBible({String version = 'nkjv'}) async {
     state = state.copyWith(isLoading: true);
     try {
-      final jsonString = await rootBundle.loadString('assets/bible/nkjv.json');
+      final jsonString = await rootBundle.loadString('assets/bible/$version.json');
       final Map<String, dynamic> data = jsonDecode(jsonString);
       
       final List<BibleBook> books = [];
@@ -105,15 +116,30 @@ class BibleNotifier extends StateNotifier<BibleState> {
         return indexA.compareTo(indexB);
       });
       
+      // Keep selection if possible when switching versions
+      BibleBook? newSelectedBook;
+      if (state.selectedBook != null) {
+        newSelectedBook = books.firstWhere((b) => b.name == state.selectedBook!.name, orElse: () => books.first);
+      } else {
+        newSelectedBook = books.isNotEmpty ? books.first : null;
+      }
+
       state = state.copyWith(
         books: books,
-        selectedBook: books.isNotEmpty ? books.first : null,
+        selectedBook: newSelectedBook,
         isLoading: false,
       );
     } catch (e) {
       state = state.copyWith(isLoading: false);
-      // Handle error (e.g., logger)
     }
+  }
+
+  void reloadBible(String version) {
+    loadBible(version: version);
+  }
+
+  void syncWithSettings(UserSettings settings) {
+    state = state.copyWith(dailyGoalMinutes: settings.dailyBibleMinutes);
   }
 
   void selectBook(BibleBook book) {
@@ -124,12 +150,61 @@ class BibleNotifier extends StateNotifier<BibleState> {
     state = state.copyWith(selectedChapter: chapter);
   }
 
-  void updateMinutesRead(int minutes) {
-    state = state.copyWith(minutesReadToday: state.minutesReadToday + minutes);
+  void nextChapter() {
+    if (state.selectedBook == null) return;
+
+    if (state.selectedChapter < state.selectedBook!.chapters.length) {
+      state = state.copyWith(selectedChapter: state.selectedChapter + 1);
+    } else {
+      // Go to next book
+      final currentIndex = state.books.indexWhere((b) => b.id == state.selectedBook!.id);
+      if (currentIndex != -1 && currentIndex < state.books.length - 1) {
+        final nextBook = state.books[currentIndex + 1];
+        state = state.copyWith(selectedBook: nextBook, selectedChapter: 1);
+      }
+    }
+  }
+
+  void previousChapter() {
+    if (state.selectedBook == null) return;
+
+    if (state.selectedChapter > 1) {
+      state = state.copyWith(selectedChapter: state.selectedChapter - 1);
+    } else {
+      // Go to previous book
+      final currentIndex = state.books.indexWhere((b) => b.id == state.selectedBook!.id);
+      if (currentIndex != -1 && currentIndex > 0) {
+        final prevBook = state.books[currentIndex - 1];
+        state = state.copyWith(selectedBook: prevBook, selectedChapter: prevBook.chapters.length);
+      }
+    }
+  }
+
+  Future<void> updateMinutesRead(int minutes) async {
+    final total = state.minutesReadToday + minutes;
+    state = state.copyWith(minutesReadToday: total);
+    await HiveService.save('bible_minutes_today', total, (val) => {'value': val});
   }
 }
 
 /// Provider for Bible state.
 final bibleProvider = StateNotifierProvider<BibleNotifier, BibleState>((ref) {
-  return BibleNotifier();
+  final notifier = BibleNotifier();
+
+  // Re-load Bible if translation changes in settings
+  ref.listen(userProvider, (previous, next) {
+    if (next != null) {
+      final oldTranslation = previous?.settings.preferredTranslation;
+      final newTranslation = next.settings.preferredTranslation;
+
+      if (oldTranslation != newTranslation) {
+        notifier.reloadBible(newTranslation);
+      }
+
+      // Also sync goals
+      notifier.syncWithSettings(next.settings);
+    }
+  }, fireImmediately: true);
+
+  return notifier;
 });

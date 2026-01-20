@@ -1,25 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/providers/user_provider.dart';
+import '../../../core/providers/bible_provider.dart';
 
 /// Settings screen for configuring discipline preferences.
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(userProvider);
+    if (user == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    
+    final settings = user.settings;
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  bool _strictModeEnabled = false;
-  bool _cooldownEnabled = true;
-  int _bibleMinutes = 15;
-  int _prayerMinutes = 10;
-  String _selectedTranslation = 'nkjv';
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -72,10 +69,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Strict Mode',
             subtitle: 'Prevent skipping sessions',
             trailing: Switch(
-              value: _strictModeEnabled,
+              value: settings.strictModeEnabled,
               activeThumbColor: AppTheme.primary,
               onChanged: (value) {
-                setState(() => _strictModeEnabled = value);
+                ref.read(userProvider.notifier).updateSettings(settings.copyWith(strictModeEnabled: value));
               },
             ),
           ),
@@ -83,10 +80,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Cooldown Enabled',
             subtitle: 'Apply cooldown on bypass attempts',
             trailing: Switch(
-              value: _cooldownEnabled,
+              value: settings.cooldownEnabled,
               activeThumbColor: AppTheme.primary,
               onChanged: (value) {
-                setState(() => _cooldownEnabled = value);
+                ref.read(userProvider.notifier).updateSettings(settings.copyWith(cooldownEnabled: value));
               },
             ),
           ),
@@ -97,22 +94,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           _SliderTile(
             title: 'Bible Reading',
-            value: _bibleMinutes,
+            value: settings.dailyBibleMinutes,
             min: 5,
             max: 60,
             unit: 'min',
             onChanged: (value) {
-              setState(() => _bibleMinutes = value.round());
+              final newMinutes = value.round();
+              ref.read(userProvider.notifier).updateSettings(settings.copyWith(dailyBibleMinutes: newMinutes));
+              // Also sync bible provider immediately
+              ref.read(bibleProvider.notifier).syncWithSettings(settings.copyWith(dailyBibleMinutes: newMinutes));
             },
           ),
           _SliderTile(
             title: 'Prayer Time',
-            value: _prayerMinutes,
+            value: settings.dailyPrayerMinutes,
             min: 5,
             max: 60,
             unit: 'min',
             onChanged: (value) {
-              setState(() => _prayerMinutes = value.round());
+              ref.read(userProvider.notifier).updateSettings(settings.copyWith(dailyPrayerMinutes: value.round()));
             },
           ),
           const SizedBox(height: 24),
@@ -121,9 +121,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SectionHeader(title: 'Bible Translation'),
           const SizedBox(height: 12),
           _TranslationSelector(
-            selectedTranslation: _selectedTranslation,
+            selectedTranslation: settings.preferredTranslation,
             onChanged: (value) {
-              setState(() => _selectedTranslation = value);
+              ref.read(userProvider.notifier).updateSettings(settings.copyWith(preferredTranslation: value));
+              // Reload bible data if version changed
+              ref.read(bibleProvider.notifier).reloadBible(value);
             },
           ),
         ],

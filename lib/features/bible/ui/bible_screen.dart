@@ -1,34 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/providers/bible_provider.dart';
+import '../../../core/providers/user_provider.dart';
+import '../../../core/models/bible_models.dart';
 
 /// Bible books list and navigation screen.
-class BibleScreen extends StatelessWidget {
+class BibleScreen extends ConsumerWidget {
   const BibleScreen({super.key});
 
-  static const _oldTestament = [
-    'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
-    'Joshua', 'Judges', 'Ruth', '1 Samuel', '2 Samuel',
-    '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra',
-    'Nehemiah', 'Esther', 'Job', 'Psalms', 'Proverbs',
-    'Ecclesiastes', 'Song of Solomon', 'Isaiah', 'Jeremiah', 'Lamentations',
-    'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos',
-    'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk',
-    'Zephaniah', 'Haggai', 'Zechariah', 'Malachi',
-  ];
-
-  static const _newTestament = [
-    'Matthew', 'Mark', 'Luke', 'John', 'Acts',
-    'Romans', '1 Corinthians', '2 Corinthians', 'Galatians', 'Ephesians',
-    'Philippians', 'Colossians', '1 Thessalonians', '2 Thessalonians', '1 Timothy',
-    '2 Timothy', 'Titus', 'Philemon', 'Hebrews', 'James',
-    '1 Peter', '2 Peter', '1 John', '2 John', '3 John',
-    'Jude', 'Revelation',
-  ];
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bibleState = ref.watch(bibleProvider);
+    final user = ref.watch(userProvider);
+    final currentVersion = user?.settings.preferredTranslation.toUpperCase() ?? 'NKJV';
+    
+    // Divide books into OT and NT (roughly)
+    // In a real app, this might be a property of BibleBook
+    // For now we'll use the canonical division: first 39 are OT
+    final otBooks = bibleState.books.take(39).toList();
+    final ntBooks = bibleState.books.skip(39).toList();
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -47,8 +41,8 @@ class BibleScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'NKJV',
-                  style: TextStyle(
+                  currentVersion,
+                  style: const TextStyle(
                     color: AppTheme.primary,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
@@ -59,51 +53,128 @@ class BibleScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: DefaultTabController(
-        length: 2,
-        child: Column(
-          children: [
-            const TabBar(
-              tabs: [
-                Tab(text: 'Old Testament'),
-                Tab(text: 'New Testament'),
-              ],
-              labelColor: AppTheme.primary,
-              unselectedLabelColor: AppTheme.textSecondary,
-              indicatorColor: AppTheme.primary,
-            ),
-            Expanded(
-              child: TabBarView(
+      body: bibleState.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : DefaultTabController(
+              length: 2,
+              child: Column(
                 children: [
-                  _BookList(books: _oldTestament),
-                  _BookList(books: _newTestament),
+                  const TabBar(
+                    tabs: [
+                      Tab(text: 'Old Testament'),
+                      Tab(text: 'New Testament'),
+                    ],
+                    labelColor: AppTheme.primary,
+                    unselectedLabelColor: AppTheme.textSecondary,
+                    indicatorColor: AppTheme.primary,
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        _BookList(books: otBooks),
+                        _BookList(books: ntBooks),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-class _BookList extends StatelessWidget {
-  final List<String> books;
+class _BookList extends ConsumerWidget {
+  final List<BibleBook> books;
 
   const _BookList({required this.books});
 
+  void _showChapterPicker(BuildContext context, WidgetRef ref, BibleBook book) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _ChapterPicker(book: book),
+    ).then((chapterNum) {
+      if (chapterNum != null) {
+        ref.read(bibleProvider.notifier).selectBook(book);
+        ref.read(bibleProvider.notifier).selectChapter(chapterNum);
+        context.push('/bible/read');
+      }
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: books.length,
       itemBuilder: (context, index) {
         final book = books[index];
         return _BookTile(
-          name: book,
-          onTap: () => context.push('/bible/read'),
-        );
+          name: book.name, onTap: () => _showChapterPicker(context, ref, book));
       },
+    );
+  }
+}
+
+class _ChapterPicker extends StatelessWidget {
+  final BibleBook book;
+
+  const _ChapterPicker({required this.book});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text(book.name, style: Theme.of(context).textTheme.headlineSmall),
+              const Spacer(),
+              IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Select Chapter',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),
+          ),
+          const SizedBox(height: 24),
+          Expanded(
+            child: GridView.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 5,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+              ),
+              itemCount: book.chapters.length,
+              itemBuilder: (context, index) {
+                final chapterNum = book.chapters[index].number;
+                return InkWell(
+                  onTap: () => Navigator.pop(context, chapterNum),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: AppTheme.secondary),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text('$chapterNum', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

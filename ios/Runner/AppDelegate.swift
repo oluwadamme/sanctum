@@ -4,7 +4,9 @@ import FamilyControls
 import DeviceActivity
 import ManagedSettings
 import SwiftUI
+// import ScreenTimeManager
 
+@main
 @objc class AppDelegate: FlutterAppDelegate {
   override func application(
     _ application: UIApplication,
@@ -17,8 +19,8 @@ import SwiftUI
     channel.setMethodCallHandler({
       (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
       switch call.method {
-      case "requestScreenTimePermission":
-        if #available(iOS 15.0, *) {
+        case "requestScreenTimePermission":
+        if #available(iOS 16.0, *) {
             Task {
                 do {
                     try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
@@ -28,7 +30,7 @@ import SwiftUI
                 }
             }
         } else {
-            result(FlutterError(code: "UNAVAILABLE", message: "iOS 15.0+ required", details: nil))
+            result(FlutterError(code: "UNAVAILABLE", message: "iOS 16.0+ required", details: nil))
         }
       case "hasScreenTimePermission":
         if #available(iOS 15.0, *) {

@@ -14,12 +14,12 @@ class UserNotifier extends StateNotifier<User?> {
       'user',
       (json) => User.fromJson(json),
     );
-    state = user;
+    state = user ?? User.guest();
   }
 
   Future<void> updateSettings(UserSettings settings) async {
-    if (state == null) return;
-    final updatedUser = state!.copyWith(settings: settings);
+    final currentUser = state ?? User.guest();
+    final updatedUser = currentUser.copyWith(settings: settings);
     state = updatedUser;
     await HiveService.save('user', state!, (u) => u.toJson());
   }

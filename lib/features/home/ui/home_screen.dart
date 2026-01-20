@@ -1,14 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/providers/user_provider.dart';
+import '../../../core/providers/bible_provider.dart';
+import '../../../core/providers/prayer_provider.dart';
 
 /// Home screen showing daily progress and quick actions.
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(userProvider);
+    final bibleState = ref.watch(bibleProvider);
+    final prayerState = ref.watch(prayerProvider);
+
+    final settings = user?.settings;
+    final bibleGoal = settings?.dailyBibleMinutes ?? 15;
+    final prayerGoal = settings?.dailyPrayerMinutes ?? 10;
+
+    final bibleProgress = bibleGoal > 0 ? (bibleState.minutesReadToday / bibleGoal).clamp(0.0, 1.0) : 0.0;
+    final prayerProgress = prayerGoal > 0 ? (prayerState.minutesPrayedToday / prayerGoal).clamp(0.0, 1.0) : 0.0;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Sanctum'),
@@ -43,8 +58,8 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _ProgressCard(
                       title: 'Bible',
-                      progress: 0.0,
-                      target: '15 min',
+                      progress: bibleProgress,
+                      target: '$bibleGoal min',
                       icon: Icons.menu_book_outlined,
                       onTap: () => context.push('/bible'),
                     ),
@@ -53,8 +68,8 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _ProgressCard(
                       title: 'Prayer',
-                      progress: 0.0,
-                      target: '10 min',
+                      progress: prayerProgress,
+                      target: '$prayerGoal min',
                       icon: Icons.self_improvement_outlined,
                       onTap: () => context.push('/prayer'),
                     ),
@@ -65,7 +80,7 @@ class HomeScreen extends StatelessWidget {
 
               // Streak card
               _StreakCard(
-                currentStreak: 0,
+                currentStreak: 0, // Streak tracking not yet implemented
               ),
               const SizedBox(height: 32),
 
