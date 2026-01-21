@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/providers/bible_provider.dart';
+import '../../../core/services/notification_service.dart';
+import '../../../core/providers/rules_engine_provider.dart';
+import '../../../core/models/rule.dart';
 
 /// Settings screen for configuring discipline preferences.
 class SettingsScreen extends ConsumerWidget {
@@ -69,7 +72,7 @@ class SettingsScreen extends ConsumerWidget {
             title: 'Strict Mode',
             subtitle: 'Prevent skipping sessions',
             trailing: Switch(
-              value: settings.strictModeEnabled,
+              value: settings.strictModeEnabled ?? false,
               activeThumbColor: AppTheme.primary,
               onChanged: (value) {
                 ref.read(userProvider.notifier).updateSettings(settings.copyWith(strictModeEnabled: value));
@@ -80,7 +83,7 @@ class SettingsScreen extends ConsumerWidget {
             title: 'Cooldown Enabled',
             subtitle: 'Apply cooldown on bypass attempts',
             trailing: Switch(
-              value: settings.cooldownEnabled,
+              value: settings.cooldownEnabled ?? false,
               activeThumbColor: AppTheme.primary,
               onChanged: (value) {
                 ref.read(userProvider.notifier).updateSettings(settings.copyWith(cooldownEnabled: value));
@@ -89,12 +92,87 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
 
+          // Lockdown Schedules
+          _SectionHeader(title: 'Lockdown Schedules'),
+          const SizedBox(height: 8),
+          Text(
+            'Apps will be locked until goals are met at these times. A reminder will be sent 10 minutes before each.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          ...ref
+              .watch(rulesEngineProvider)
+              .where((r) => r.trigger == RuleTrigger.scheduledLockdown)
+              .map(
+                (rule) => _ScheduleTile(
+                  rule: rule,
+                  onDelete: () => ref.read(rulesEngineProvider.notifier).deleteRule(rule.id),
+                ),
+              ),
+          const SizedBox(height: 8),
+          _ActionButton(
+            label: 'Add Lockdown Time',
+            icon: Icons.add_alarm,
+            onPressed: () async {
+              // Request notification permissions first since we rely on it now
+              final granted = await NotificationService().requestPermissions();
+              if (!granted) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Notification permissions are required for lockdown reminders')),
+                  );
+                }
+              }
+
+              if (context.mounted) {
+                final TimeOfDay? picked = await showTimePicker(
+                  context: context,
+                  initialTime: const TimeOfDay(hour: 7, minute: 0),
+                );
+                if (picked != null) {
+                  final hour = picked.hour.toString().padLeft(2, '0');
+                  final minute = picked.minute.toString().padLeft(2, '0');
+                  final timeStr = '$hour:$minute';
+
+                  final newRule = Rule(
+                    id: 'lockdown_$timeStr',
+                    trigger: RuleTrigger.scheduledLockdown,
+                    condition: 'time == $timeStr && daily_session_incomplete',
+                    action: RuleAction.lockApps,
+                    isActive: true,
+                  );
+                  await ref.read(rulesEngineProvider.notifier).saveRule(newRule);
+
+                  // Also ensure there is an unlock rule if not already present
+                  final rules = ref.read(rulesEngineProvider);
+                  final hasUnlockRule = rules.any(
+                    (r) => r.trigger == RuleTrigger.sessionCompleted && r.action == RuleAction.unlockApps,
+                  );
+                  if (!hasUnlockRule) {
+                    await ref
+                        .read(rulesEngineProvider.notifier)
+                        .saveRule(
+                          const Rule(
+                            id: 'rule_unlock_on_completion',
+                            trigger: RuleTrigger.sessionCompleted,
+                            condition: 'daily_session_complete',
+                            action: RuleAction.unlockApps,
+                            isActive: true,
+                          ),
+                        );
+                  }
+                }
+              }
+            },
+          ),
+          const SizedBox(height: 24),
+
           // Daily goals
           _SectionHeader(title: 'Daily Goals'),
           const SizedBox(height: 12),
           _SliderTile(
             title: 'Bible Reading',
-            value: settings.dailyBibleMinutes,
+            value: settings.dailyBibleMinutes ?? 15,
             min: 5,
             max: 60,
             unit: 'min',
@@ -107,7 +185,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           _SliderTile(
             title: 'Prayer Time',
-            value: settings.dailyPrayerMinutes,
+            value: settings.dailyPrayerMinutes ?? 15,
             min: 5,
             max: 60,
             unit: 'min',
@@ -121,7 +199,7 @@ class SettingsScreen extends ConsumerWidget {
           _SectionHeader(title: 'Bible Translation'),
           const SizedBox(height: 12),
           _TranslationSelector(
-            selectedTranslation: settings.preferredTranslation,
+            selectedTranslation: settings.preferredTranslation ?? 'NKJV',
             onChanged: (value) {
               ref.read(userProvider.notifier).updateSettings(settings.copyWith(preferredTranslation: value));
               // Reload bible data if version changed
@@ -330,6 +408,68 @@ class _TranslationSelector extends StatelessWidget {
           ),
         );
       }).toList(),
+    );
+  }
+}
+
+class _ScheduleTile extends StatelessWidget {
+  final Rule rule;
+  final VoidCallback onDelete;
+
+  const _ScheduleTile({required this.rule, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    // Extract time from condition "time == HH:mm && ..."
+    final parts = rule.condition.split('==');
+    final timeStr = parts.length > 1 ? parts[1].trim().split(' ')[0] : 'Error';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.lock_clock, color: AppTheme.primary, size: 20),
+              const SizedBox(width: 12),
+              Text(
+                timeStr,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: AppTheme.error, size: 20),
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  const _ActionButton({required this.label, required this.icon, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return ElevatedButton(
+      onPressed: onPressed,
+      style: ElevatedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [Icon(icon, size: 20), const SizedBox(width: 8), Text(label)],
+      ),
     );
   }
 }

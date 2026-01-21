@@ -32,16 +32,17 @@ class CooldownState {
 
 /// Notifier for managing cooldown state.
 class CooldownNotifier extends StateNotifier<CooldownState> {
+  final HiveService _storage;
   Timer? _timer;
   static const String _storageKey = 'active_cooldown';
 
-  CooldownNotifier() : super(const CooldownState()) {
+  CooldownNotifier(this._storage) : super(const CooldownState()) {
     _loadFromStorage();
   }
 
   /// Load any active cooldown from storage.
   Future<void> _loadFromStorage() async {
-    final cooldown = HiveService.load<Cooldown>(
+    final cooldown = _storage.load<Cooldown>(
       _storageKey,
       Cooldown.fromJson,
     );
@@ -55,7 +56,7 @@ class CooldownNotifier extends StateNotifier<CooldownState> {
       _startCountdown();
     } else if (cooldown != null && cooldown.hasExpired) {
       // Clean up expired cooldown
-      await HiveService.delete(_storageKey);
+      await _storage.delete(_storageKey);
     }
   }
 
@@ -70,7 +71,7 @@ class CooldownNotifier extends StateNotifier<CooldownState> {
       reason: reason.description,
     );
 
-    await HiveService.save<Cooldown>(
+    await _storage.save<Cooldown>(
       _storageKey,
       cooldown,
       (c) => c.toJson(),
@@ -108,7 +109,7 @@ class CooldownNotifier extends StateNotifier<CooldownState> {
   /// End the current cooldown.
   Future<void> _endCooldown() async {
     _timer?.cancel();
-    await HiveService.delete(_storageKey);
+    await _storage.delete(_storageKey);
     state = const CooldownState();
   }
 
@@ -133,5 +134,6 @@ class CooldownNotifier extends StateNotifier<CooldownState> {
 /// Provider for cooldown state.
 final cooldownProvider =
     StateNotifierProvider<CooldownNotifier, CooldownState>((ref) {
-  return CooldownNotifier();
+  final storage = ref.watch(hiveServiceProvider);
+  return CooldownNotifier(storage);
 });

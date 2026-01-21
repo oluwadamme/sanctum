@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+            android.util.Log.d("SanctumChannel", "Method called: ${call.method}")
             when (call.method) {
                 // Permission checks
                 "hasUsageStatsPermission" -> {

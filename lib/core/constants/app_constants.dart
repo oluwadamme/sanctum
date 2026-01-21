@@ -7,6 +7,8 @@ class AppConstants {
   static const int defaultDailyPrayerMinutes = 10;
   static const int defaultScreenTimeLimitMinutes = 120;
   static const int defaultCooldownMinutes = 30;
+  static const bool defaultReminderEnabled = false;
+  static const String defaultReminderTime = '07:00';
 
   // Session requirements
   static const int minimumSessionDurationSeconds = 60;

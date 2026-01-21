@@ -4,12 +4,14 @@ import 'package:sanctum/core/services/hive_service.dart';
 
 /// Notifier for managing user statistics.
 class StatsNotifier extends StateNotifier<Stats> {
-  StatsNotifier() : super(Stats.empty()) {
+  final HiveService _storage;
+
+  StatsNotifier(this._storage) : super(Stats.empty()) {
     _loadStats();
   }
 
   void _loadStats() {
-    final stats = HiveService.load<Stats>(
+    final stats = _storage.load<Stats>(
       'stats',
       (json) => Stats.fromJson(json),
     );
@@ -36,11 +38,12 @@ class StatsNotifier extends StateNotifier<Stats> {
     );
     
     state = newState;
-    await HiveService.save('stats', state, (s) => s.toJson());
+    await _storage.save('stats', state, (s) => s.toJson());
   }
 }
 
 /// Provider for stats state.
 final statsProvider = StateNotifierProvider<StatsNotifier, Stats>((ref) {
-  return StatsNotifier();
+  final storage = ref.watch(hiveServiceProvider);
+  return StatsNotifier(storage);
 });

@@ -15,7 +15,7 @@ class BibleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bibleState = ref.watch(bibleProvider);
     final user = ref.watch(userProvider);
-    final currentVersion = user?.settings.preferredTranslation.toUpperCase() ?? 'NKJV';
+    final currentVersion = user?.settings.preferredTranslation?.toUpperCase() ?? 'NKJV';
     
     // Divide books into OT and NT (roughly)
     // In a real app, this might be a property of BibleBook
@@ -95,9 +95,9 @@ class _BookList extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       builder: (context) => _ChapterPicker(book: book),
     ).then((chapterNum) {
-      if (chapterNum != null) {
+      if (chapterNum != null && context.mounted) {
         ref.read(bibleProvider.notifier).selectBook(book);
-        ref.read(bibleProvider.notifier).selectChapter(chapterNum);
+        ref.read(bibleProvider.notifier).selectChapter(chapterNum as int);
         context.push('/bible/read');
       }
     });

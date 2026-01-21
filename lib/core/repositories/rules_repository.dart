@@ -1,15 +1,17 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sanctum/core/models/rule.dart';
 import 'package:sanctum/core/services/hive_service.dart';
 
 /// Repository for managing rules persistence.
 class RulesRepository {
+  final HiveService _storage;
   static const String _key = 'rules';
 
-  RulesRepository();
+  RulesRepository(this._storage);
 
   /// Load all rules.
   List<Rule> getRules() {
-    final rules = HiveService.loadList<Rule>(
+    final rules = _storage.loadList<Rule>(
       _key,
       (json) => Rule.fromJson(json),
     );
@@ -24,7 +26,7 @@ class RulesRepository {
 
   /// Save all rules.
   Future<void> saveRules(List<Rule> rules) async {
-    await HiveService.saveList<Rule>(
+    await _storage.saveList<Rule>(
       _key,
       rules,
       (rule) => rule.toJson(),
@@ -50,3 +52,9 @@ class RulesRepository {
     await saveRules(rules);
   }
 }
+
+/// Provider for RulesRepository.
+final rulesRepositoryProvider = Provider<RulesRepository>((ref) {
+  final storage = ref.watch(hiveServiceProvider);
+  return RulesRepository(storage);
+});

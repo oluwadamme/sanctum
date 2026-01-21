@@ -7,21 +7,21 @@ part 'user_settings.g.dart';
 /// User settings for discipline configuration.
 @JsonSerializable()
 class UserSettings {
-  final bool strictModeEnabled;
-  final int dailyBibleMinutes;
-  final int dailyPrayerMinutes;
-  final int screenTimeLimitMinutes;
-  final int cooldownMinutes;
-  final bool cooldownEnabled;
-  final String preferredTranslation;
+  final bool? strictModeEnabled;
+  final int? dailyBibleMinutes;
+  final int? dailyPrayerMinutes;
+  final int? screenTimeLimitMinutes;
+  final int? cooldownMinutes;
+  final bool? cooldownEnabled;
+  final String? preferredTranslation;
 
   const UserSettings({
-    required this.strictModeEnabled,
-    required this.dailyBibleMinutes,
-    required this.dailyPrayerMinutes,
-    required this.screenTimeLimitMinutes,
-    required this.cooldownMinutes,
-    required this.cooldownEnabled,
+    this.strictModeEnabled,
+    this.dailyBibleMinutes,
+    this.dailyPrayerMinutes,
+    this.screenTimeLimitMinutes,
+    this.cooldownMinutes,
+    this.cooldownEnabled,
     required this.preferredTranslation,
   });
 

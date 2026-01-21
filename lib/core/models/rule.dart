@@ -12,6 +12,8 @@ enum RuleTrigger {
   timeThresholdReached,
   @JsonValue('session_completed')
   sessionCompleted,
+  @JsonValue('scheduled_lockdown')
+  scheduledLockdown,
 }
 
 /// Action types for rules engine.
@@ -24,6 +26,8 @@ enum RuleAction {
   startCooldown,
   @JsonValue('show_reminder')
   showReminder,
+  @JsonValue('unlock_apps')
+  unlockApps,
 }
 
 /// A rule in the rules engine.
@@ -65,13 +69,6 @@ class Rule {
   /// Default rules for the app.
   static List<Rule> defaultRules() {
     return [
-      const Rule(
-        id: 'rule_screen_time_exceeded',
-        trigger: RuleTrigger.timeThresholdReached,
-        condition: 'bible_minutes < 15',
-        action: RuleAction.lockApps,
-        isActive: true,
-      ),
       const Rule(
         id: 'rule_app_opened_reminder',
         trigger: RuleTrigger.appOpened,

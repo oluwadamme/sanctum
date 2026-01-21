@@ -27,6 +27,7 @@ const _$RuleTriggerEnumMap = {
   RuleTrigger.screenUnlocked: 'screen_unlocked',
   RuleTrigger.timeThresholdReached: 'time_threshold_reached',
   RuleTrigger.sessionCompleted: 'session_completed',
+  RuleTrigger.scheduledLockdown: 'scheduled_lockdown',
 };
 
 const _$RuleActionEnumMap = {
@@ -34,4 +35,5 @@ const _$RuleActionEnumMap = {
   RuleAction.startFocusSession: 'start_focus_session',
   RuleAction.startCooldown: 'start_cooldown',
   RuleAction.showReminder: 'show_reminder',
+  RuleAction.unlockApps: 'unlock_apps',
 };

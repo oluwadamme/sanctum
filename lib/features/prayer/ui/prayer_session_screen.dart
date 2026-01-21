@@ -2,6 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sanctum/core/models/rule.dart';
+import 'package:sanctum/core/providers/rules_engine_provider.dart';
+import 'package:sanctum/core/providers/bible_provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/providers/prayer_provider.dart';
@@ -56,13 +59,25 @@ class _PrayerSessionScreenState extends ConsumerState<PrayerSessionScreen> {
         // Update minutes read in provider every minute
         if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
           ref.read(prayerProvider.notifier).updateMinutesPrayed(1);
+          _checkGoalReached();
         }
       }
     });
   }
 
+  void _checkGoalReached() {
+    final bibleState = ref.read(bibleProvider);
+    final prayerState = ref.read(prayerProvider);
+    if (bibleState.isDailyGoalReached && prayerState.isDailyGoalReached) {
+      ref.read(rulesEngineProvider.notifier).evaluateTrigger(RuleTrigger.sessionCompleted);
+    }
+  }
+
   void _onComplete() {
     _timer?.cancel();
+    // Trigger rule evaluation for session completion
+    ref.read(rulesEngineProvider.notifier).evaluateTrigger(RuleTrigger.sessionCompleted);
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -113,20 +128,38 @@ class _PrayerSessionScreenState extends ConsumerState<PrayerSessionScreen> {
           onPressed: () {
             showDialog(
               context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Exit Prayer?'),
-                content: const Text('Your progress will not be saved if you exit now.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Continue Praying')),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      context.pop();
-                    },
-                    child: const Text('Exit'),
+              builder: (context) {
+                final hasNotes = _notesController.text.trim().isNotEmpty;
+                return AlertDialog(
+                  title: const Text('Exit Prayer?'),
+                  content: Text(
+                    hasNotes
+                        ? 'You have notes in your journal. Would you like to save them before exiting?'
+                        : 'Your progress will not be saved if you exit now.',
                   ),
-                ],
-              ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+                    if (hasNotes || _elapsedSeconds >= 30)
+                      TextButton(
+                        onPressed: () async {
+                          await ref.read(prayerProvider.notifier).saveCurrentEntry(_elapsedSeconds);
+                          if (context.mounted) {
+                            Navigator.of(context).pop();
+                            context.pop();
+                          }
+                        },
+                        child: const Text('Save & Exit'),
+                      ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        context.pop();
+                      },
+                      child: Text(hasNotes || _elapsedSeconds >= 30 ? 'Exit without Saving' : 'Exit'),
+                    ),
+                  ],
+                );
+              },
             );
           },
         ),

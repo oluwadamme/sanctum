@@ -41,14 +41,16 @@ class PrayerState {
 
 /// Notifier for managing prayer state.
 class PrayerNotifier extends StateNotifier<PrayerState> {
-  PrayerNotifier() : super(const PrayerState()) {
+  final HiveService _storage;
+
+  PrayerNotifier(this._storage) : super(const PrayerState()) {
     _loadState();
   }
 
   void _loadState() {
-    final entries = HiveService.loadList<PrayerEntry>('prayer_entries', (json) => PrayerEntry.fromJson(json));
+    final entries = _storage.loadList<PrayerEntry>('prayer_entries', (json) => PrayerEntry.fromJson(json));
 
-    final minutes = HiveService.load<int>('prayer_minutes_today', (json) => json['value'] as int);
+    final minutes = _storage.load<int>('prayer_minutes_today', (json) => json['value'] as int);
 
     state = state.copyWith(
       entries: entries,
@@ -63,7 +65,7 @@ class PrayerNotifier extends StateNotifier<PrayerState> {
       minutesPrayedToday: total,
       isDailyGoalReached: total >= state.dailyGoalMinutes,
     );
-    await HiveService.save('prayer_minutes_today', total, (val) => {'value': val});
+    await _storage.save('prayer_minutes_today', total, (val) => {'value': val});
   }
 
   void updateSessionNotes(String notes) {
@@ -83,7 +85,13 @@ class PrayerNotifier extends StateNotifier<PrayerState> {
     final updatedEntries = [entry, ...state.entries];
     state = state.copyWith(entries: updatedEntries, sessionNotes: '');
 
-    await HiveService.saveList('prayer_entries', state.entries, (e) => e.toJson());
+    await _storage.saveList('prayer_entries', state.entries, (e) => e.toJson());
+  }
+
+  Future<void> updateEntry(PrayerEntry entry) async {
+    final updatedEntries = state.entries.map((e) => e.id == entry.id ? entry : e).toList();
+    state = state.copyWith(entries: updatedEntries);
+    await _storage.saveList('prayer_entries', state.entries, (e) => e.toJson());
   }
 
   void clearNotes() {
@@ -93,5 +101,6 @@ class PrayerNotifier extends StateNotifier<PrayerState> {
 
 /// Provider for prayer state.
 final prayerProvider = StateNotifierProvider<PrayerNotifier, PrayerState>((ref) {
-  return PrayerNotifier();
+  final storage = ref.watch(hiveServiceProvider);
+  return PrayerNotifier(storage);
 });

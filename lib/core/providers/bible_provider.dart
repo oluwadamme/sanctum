@@ -47,13 +47,15 @@ class BibleState {
 
 /// Notifier for managing Bible state and loading data.
 class BibleNotifier extends StateNotifier<BibleState> {
-  BibleNotifier() : super(const BibleState()) {
+  final HiveService _storage;
+
+  BibleNotifier(this._storage) : super(const BibleState()) {
     _loadProgress();
     loadBible();
   }
 
   void _loadProgress() {
-    final minutes = HiveService.load<int>('bible_minutes_today', (json) => json['value'] as int);
+    final minutes = _storage.load<int>('bible_minutes_today', (json) => json['value'] as int);
     if (minutes != null) {
       state = state.copyWith(minutesReadToday: minutes);
     }
@@ -183,13 +185,14 @@ class BibleNotifier extends StateNotifier<BibleState> {
   Future<void> updateMinutesRead(int minutes) async {
     final total = state.minutesReadToday + minutes;
     state = state.copyWith(minutesReadToday: total);
-    await HiveService.save('bible_minutes_today', total, (val) => {'value': val});
+    await _storage.save('bible_minutes_today', total, (val) => {'value': val});
   }
 }
 
 /// Provider for Bible state.
 final bibleProvider = StateNotifierProvider<BibleNotifier, BibleState>((ref) {
-  final notifier = BibleNotifier();
+  final storage = ref.watch(hiveServiceProvider);
+  final notifier = BibleNotifier(storage);
 
   // Re-load Bible if translation changes in settings
   ref.listen(userProvider, (previous, next) {
@@ -198,7 +201,7 @@ final bibleProvider = StateNotifierProvider<BibleNotifier, BibleState>((ref) {
       final newTranslation = next.settings.preferredTranslation;
 
       if (oldTranslation != newTranslation) {
-        notifier.reloadBible(newTranslation);
+        notifier.reloadBible(newTranslation ?? 'NKJV');
       }
 
       // Also sync goals

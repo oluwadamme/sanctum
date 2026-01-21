@@ -2,9 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sanctum/core/models/rule.dart';
+import 'package:sanctum/core/providers/rules_engine_provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/providers/bible_provider.dart';
+import '../../../core/providers/prayer_provider.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/models/bible_models.dart';
 
@@ -45,9 +48,20 @@ class _ReadingSessionScreenState extends ConsumerState<ReadingSessionScreen> {
         // Update minutes read in provider every minute
         if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
           ref.read(bibleProvider.notifier).updateMinutesRead(1);
+          
+          // Check if goal reached to trigger unlock rules
+          _checkGoalReached();
         }
       }
     });
+  }
+
+  void _checkGoalReached() {
+    final bibleState = ref.read(bibleProvider);
+    final prayerState = ref.read(prayerProvider);
+    if (bibleState.isDailyGoalReached && prayerState.isDailyGoalReached) {
+      ref.read(rulesEngineProvider.notifier).evaluateTrigger(RuleTrigger.sessionCompleted);
+    }
   }
 
   void _onChapterChange() {
@@ -64,6 +78,9 @@ class _ReadingSessionScreenState extends ConsumerState<ReadingSessionScreen> {
       // Round up
       ref.read(bibleProvider.notifier).updateMinutesRead(1);
     }
+
+    // Trigger rule evaluation for session completion
+    ref.read(rulesEngineProvider.notifier).evaluateTrigger(RuleTrigger.sessionCompleted);
 
     // Show completion dialog
     showDialog(
@@ -153,7 +170,7 @@ class _ReadingSessionScreenState extends ConsumerState<ReadingSessionScreen> {
     final selectedBook = bibleState.selectedBook;
     final selectedChapterNum = bibleState.selectedChapter;
     final targetMinutes = user?.settings.dailyBibleMinutes ?? 15;
-    final currentVersion = user?.settings.preferredTranslation.toUpperCase() ?? 'NKJV';
+    final currentVersion = user?.settings.preferredTranslation?.toUpperCase() ?? 'NKJV';
 
     final hasReachedGoal = _elapsedSeconds >= targetMinutes * 60;
 

@@ -50,13 +50,13 @@ class JournalHistoryScreen extends ConsumerWidget {
   }
 }
 
-class _EntryTile extends StatelessWidget {
+class _EntryTile extends ConsumerWidget {
   final PrayerEntry entry;
 
   const _EntryTile({required this.entry});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final dateFormat = DateFormat('EEEE, MMM d, yyyy');
     final timeFormat = DateFormat('h:mm a');
 
@@ -77,7 +77,7 @@ class _EntryTile extends StatelessWidget {
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          onTap: () => _showEntryDetails(context),
+          onTap: () => _showEntryDetails(context, ref),
           borderRadius: BorderRadius.circular(20),
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -119,72 +119,151 @@ class _EntryTile extends StatelessWidget {
     );
   }
 
-  void _showEntryDetails(BuildContext context) {
+  void _showEntryDetails(BuildContext context, WidgetRef ref) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.7,
-        decoration: const BoxDecoration(
-          color: AppTheme.background,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      DateFormat('MMMM d, yyyy').format(entry.date),
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+      builder: (context) => _EditEntryModal(entry: entry),
+    );
+  }
+}
+
+class _EditEntryModal extends ConsumerStatefulWidget {
+  final PrayerEntry entry;
+
+  const _EditEntryModal({required this.entry});
+
+  @override
+  ConsumerState<_EditEntryModal> createState() => _EditEntryModalState();
+}
+
+class _EditEntryModalState extends ConsumerState<_EditEntryModal> {
+  late TextEditingController _notesController;
+  bool _isEditing = false;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notesController = TextEditingController(text: widget.entry.notes);
+  }
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveChanges() async {
+    setState(() => _isSaving = true);
+
+    final updatedEntry = widget.entry.copyWith(notes: _notesController.text);
+    await ref.read(prayerProvider.notifier).updateEntry(updatedEntry);
+
+    if (mounted) {
+      setState(() {
+        _isSaving = false;
+        _isEditing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Entry updated successfully')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.8,
+      decoration: const BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+      padding: EdgeInsets.only(left: 24, right: 24, top: 32, bottom: MediaQuery.of(context).viewInsets.bottom + 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    DateFormat('MMMM d, yyyy').format(widget.entry.date),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    DateFormat('h:mm a').format(widget.entry.date), style: TextStyle(color: AppTheme.textHint)),
+                ],
+              ),
+              Row(
+                children: [
+                  if (!_isEditing)
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, color: AppTheme.primary),
+                      onPressed: () => setState(() => _isEditing = true),
                     ),
-                    Text(
-                      DateFormat('h:mm a').format(entry.date),
-                      style: TextStyle(color: AppTheme.textHint),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'Session duration: ${widget.entry.durationSeconds ~/ 60} minutes',
+              style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Notes', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              if (_isEditing)
+                TextButton(
+                  onPressed: _isSaving ? null : _saveChanges,
+                  child: _isSaving
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Save'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: _isEditing
+                ? TextField(
+                    controller: _notesController,
+                    maxLines: null,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText: 'Add your prayer notes here...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: AppTheme.primary.withValues(alpha: 0.2)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(color: AppTheme.primary),
+                      ),
                     ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                'Session duration: ${entry.durationSeconds ~/ 60} minutes',
-                style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Notes',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Text(
-                  entry.notes.isEmpty ? 'No notes for this session.' : entry.notes,
-                  style: const TextStyle(fontSize: 16, height: 1.6),
-                ),
-              ),
-            ),
-          ],
-        ),
+                    style: const TextStyle(fontSize: 16, height: 1.6),
+                  )
+                : SingleChildScrollView(
+                    child: Text(
+                      widget.entry.notes.isEmpty ? 'No notes for this session.' : widget.entry.notes,
+                      style: const TextStyle(fontSize: 16, height: 1.6),
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 }
+
